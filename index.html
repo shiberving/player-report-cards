@@ -1158,13 +1158,18 @@ function finishAdd(added, skipped) {
 let review = null;
 function readings(lines) {
   const opts = [];
-  const single = lines.every(l => !l.includes(" "));
-  const even = lines.length % 2 === 0 && lines.length >= 2;
-  if (single && even) {
-    const pairs = [], halves = [], h = lines.length / 2;
+  const one = l => !l.includes(" ");
+  const even = lines.length % 2 === 0 && lines.length >= 2, h = lines.length / 2;
+  // Back-to-back: every first-name line is one word (last names may carry a suffix like "V" or "Jr").
+  if (even && lines.every((l, i) => i % 2 === 1 || one(l)) && lines.some(one)) {
+    const pairs = [];
     for (let i = 0; i < lines.length; i += 2) pairs.push(lines[i] + " " + lines[i + 1]);
-    for (let i = 0; i < h; i++) halves.push(lines[i] + " " + lines[i + h]);
     opts.push({ key: "pairs", label: "First and last names on back-to-back lines", names: pairs });
+  }
+  // All first names, then all last names: the first half is all one-word names.
+  if (even && lines.slice(0, h).every(one)) {
+    const halves = [];
+    for (let i = 0; i < h; i++) halves.push(lines[i] + " " + lines[i + h]);
     opts.push({ key: "halves", label: "All first names, then all last names", names: halves });
   }
   opts.push({ key: "lines", label: "One player on each line", names: lines.slice() });
@@ -1172,7 +1177,7 @@ function readings(lines) {
 }
 function startAdd() {
   const raw = $("newName").value;
-  let lines = raw.split(/\r?\n/).map(cleanName).filter(Boolean);
+  let lines = raw.split(/\r\n|[\r\n\u2028\u2029\u0085\v\f]/).map(cleanName).filter(Boolean);
   if (lines.length === 1 && /[,;]/.test(lines[0])) lines = lines[0].split(/[,;]/).map(cleanName).filter(Boolean);
   if (!lines.length) { $("newName").focus(); return; }
   if (lines.length === 1) { const added = addNames(lines); finishAdd(added, 1 - added.length); return; }
@@ -1258,7 +1263,9 @@ $("addBtn").onclick = startAdd;
 $("addCancel").onclick = () => showPanel(null);
 $("reviewCancel").onclick = () => showPanel(null);
 $("newName").oninput = growName;
-$("newName").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !$("newName").value.includes("\n")) { e.preventDefault(); startAdd(); } };
+// On a computer, Enter adds a single typed name. On a phone, Return starts a new line so a list can be typed.
+const coarse = window.matchMedia && matchMedia("(pointer: coarse)").matches;
+$("newName").onkeydown = e => { if (!coarse && e.key === "Enter" && !e.shiftKey && !$("newName").value.includes("\n")) { e.preventDefault(); startAdd(); } };
 $("clear").onclick = async () => {
   if (store.current && await ask("Clear all ratings and comments for " + store.current + "?", "Clear form")) {
     delete drafts()[store.current]; persist(); paint();
